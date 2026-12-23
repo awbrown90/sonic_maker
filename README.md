@@ -13,6 +13,22 @@ reading those mappings, so slopes, walls, ceilings, inertia, rolling and jumping
 are all handled by the ROM rather than reimplemented in Python. Paint a tile and
 Sonic is standing on it the next frame.
 
+## Christmas Tree Zone
+
+[![Sixteen moments of the climb to the star](media/christmas_tree_zone.png)](christmas_tree/README.md)
+
+One long act in the original Sonic engine, with real rings, TVs and lampposts:
+climb over the presents, ride the toy train and work your way up a giant
+Christmas tree, along snowy branches, swinging baubles, candles and strings of
+lights, to the star at the top. Claude Opus 5.6 made it with the level-building
+tools in `christmas_tree/`.
+
+Once your ROM is [imported](#getting-the-rom), run
+**`python3 play_christmas_tree.py`**.
+
+[How to play it with your own ROM](christmas_tree/README.md) ·
+[See the whole tree](media/christmas_tree_zone_map.png)
+
 ## Requirements
 
 - Python 3.12
