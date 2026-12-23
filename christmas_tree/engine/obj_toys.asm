@@ -141,172 +141,100 @@ Obj_Drum:
 .power:		dc.w	-$980,-$C80,-$1000
 
 ; ---------------------------------------------------------------------------
-; PushGift - a present in the snow.  Lean on it and it moves along with Sonic;
-; run into it and it slides ahead.  The button it reaches keeps it.
+; PushGift - a heavy present in the snow.  It moves only while Sonic leans on
+; it, and not at once; running into it does nothing.  On the button, the far end
+; of its way, it stays for good.
+; subtype: how far that is to the right, in steps of two pixels
 ; ---------------------------------------------------------------------------
-pg_locked	equ $30				; set by the button
-pg_rest		equ $32				; its height on the button
-PG_LEAN		equ $14000			; pixels per frame when pushed, 16.16
+pg_lean		equ $30				; how long he has been leaning on it
+pg_end		equ $32				; x of the button
+pg_place	equ xm_flags+56			; word: where he has left it, 0 = at home
+PG_HEAVY	equ 12				; frames until it gives
+PG_BACK		equ 40				; how far it goes to the left
 
 Obj_PushGift:
 		dispatch .index
 .index:		dc.w	.init-.index,.main-.index
 .init:		setup	PushGift,28,24,3
-		move.b	#16,obHeight(a0)
-		move.b	#16,obWidth(a0)
+		moveq	#0,d0
+		move.b	obSubtype(a0),d0
+		add.w	d0,d0
+		add.w	obX(a0),d0
+		move.w	d0,pg_end(a0)
+		move.w	(pg_place).w,d0
+		beq	.main
+		move.w	d0,obX(a0)
 .main:		bsr	XM_Mark
-		tst.b	pg_locked(a0)
-		beq	.free
-		move.b	#FR_PushGift_set,obFrame(a0)	; up on to the button
-		move.w	pg_rest(a0),d0
-		cmp.w	obY(a0),d0
-		bge	.near
-		subq.w	#2,obY(a0)
-		bra	.near
-.free:		; slide and slow down
-		move.w	obVelX(a0),d0
-		beq	.fall
-		ext.l	d0
-		asl.l	#8,d0
-		add.l	d0,obX(a0)
-		moveq	#12,d1
-		tst.w	obVelX(a0)
-		bpl	.slowr
-		neg.w	d1
-.slowr:		sub.w	d1,obVelX(a0)
-		move.w	obVelX(a0),d0
-		eor.w	d1,d0
-		bpl	.wall
-		clr.w	obVelX(a0)
-.wall:		moveq	#0,d3
-		move.b	obWidth(a0),d3
-		tst.w	obVelX(a0)
-		bmi	.wallleft
-		jsr	(ObjHitWallRight).l
-		tst.w	d1
-		bpl	.fall
-		add.w	d1,obX(a0)
-		bra	.bump
-.wallleft:	not.w	d3
-		jsr	(ObjHitWallLeft).l
-		tst.w	d1
-		bpl	.fall
-		sub.w	d1,obX(a0)
-.bump:		neg.w	obVelX(a0)
-		asr	obVelX(a0)
-.fall:		move.w	obVelY(a0),d0
-		addi.w	#$38,obVelY(a0)
-		ext.l	d0
-		asl.l	#8,d0
-		add.l	d0,obY(a0)
-		jsr	(ObjFloorDist).l
-		tst.w	d1
-		bpl	.solid
-		add.w	d1,obY(a0)
-		cmpi.w	#$180,obVelY(a0)
-		blt	.landed
-		move.w	#sfx_Push,d0
-		bsr	XM_PlaySfx
-.landed:	clr.w	obVelY(a0)
-.solid:		move.w	ob_homex(a0),d0			; pushed the wrong way: back it comes
-		sub.w	obX(a0),d0
-		cmpi.w	#44,d0
-		blt	.near
-		moveq	#FX_POOF,d0
-		bsr	XM_Effect
-		bsr	XM_DropSonic
-		move.w	ob_homex(a0),obX(a0)
-		move.w	ob_homey(a0),obY(a0)
-		clr.l	obVelX(a0)
-		moveq	#FX_POOF,d0
-		bsr	XM_Effect
-.near:		lea	(v_player).w,a1
-		move.w	obVelX(a1),d6
 		moveq	#16,d1
 		moveq	#16,d2
 		bsr	XM_Solid
-		cmpi.w	#1,d4
-		bne	.show
-		tst.b	pg_locked(a0)
-		bne	.show
-		; pushed from the side: d6 = his speed on impact
+		cmpi.w	#1,d4				; is he at its side ...
+		bne	.rest
+		btst	#5,obStatus(a0)			; ... with his feet on the ground ...
+		beq	.rest
+		lea	(v_player).w,a1
 		move.w	obX(a0),d0
-		sub.w	obX(a1),d0
-		move.w	d6,d1
-		eor.w	d0,d1
-		bmi	.show				; moving away
-		move.w	d6,d1
-		bpl	.abs
-		neg.w	d1
-.abs:		cmpi.w	#$300,d1
-		blo	.shove
-		move.w	d6,obVelX(a0)			; a real knock
+		cmp.w	pg_end(a0),d0
+		beq	.rest
+		moveq	#1,d1
+		moveq	#btnR,d2
+		cmp.w	obX(a1),d0
+		bhi	.side
+		moveq	#-1,d1
+		moveq	#btnL,d2
+.side:		and.b	(v_jpadhold2).w,d2		; ... and pushing?
+		beq	.rest
+		add.w	d1,d0
+		move.w	ob_homex(a0),d2
+		sub.w	d0,d2
+		cmpi.w	#PG_BACK,d2
+		bgt	.rest
+		cmpi.b	#PG_HEAVY,pg_lean(a0)
+		bhs	.gives
+		addq.b	#1,pg_lean(a0)
+		bra	.show
+.gives:		move.w	d0,obX(a0)			; they move together, like the
+		move.w	d0,(pg_place).w			; original's stone blocks
+		add.w	d1,obX(a1)
+		asl.w	#6,d1
+		move.w	d1,obInertia(a1)
+		clr.w	obVelX(a1)
 		move.w	#sfx_Push,d0
 		jsr	(QueueSound2).l
 		bra	.show
-.shove:		btst	#5,obStatus(a0)
-		beq	.show
-		move.l	#PG_LEAN,d1			; they move together, like the
-		moveq	#$40,d2				; original's stone blocks
-		tst.w	d0
-		bpl	.shoved
-		neg.l	d1
-		neg.w	d2
-.shoved:	move.w	obX+2(a0),obX+2(a1)		; in step to the fraction of a pixel
-		add.l	d1,obX(a0)
-		add.l	d1,obX(a1)
-		clr.w	obVelX(a0)
-		clr.w	obVelX(a1)
-		move.w	d2,obInertia(a1)
-		move.w	#sfx_Push,d0
-		jsr	(QueueSound2).l
-.show:		display
+.rest:		clr.b	pg_lean(a0)
+.show:		move.w	pg_end(a0),d0			; no snow piles up where the plate is
+		sub.w	obX(a0),d0
+		moveq	#FR_PushGift_gift,d1
+		cmpi.w	#47,d0
+		bgt	.foot
+		moveq	#FR_PushGift_half,d1
+		cmpi.w	#24,d0
+		bgt	.foot
+		moveq	#FR_PushGift_set,d1
+.foot:		move.b	d1,obFrame(a0)
+		display
 
 ; ---------------------------------------------------------------------------
-; Button - floor switch.  subtype: bits 0-5 flag, bit 6 stays down
-; Pressed by Sonic or by a sliding present, which it catches.
+; Button - a floor switch in a golden plate.  subtype: its flag, which is set
+; only for as long as something holds the button down: Sonic, or the present.
 ; ---------------------------------------------------------------------------
 Obj_Button:
 		dispatch .index
 .index:		dc.w	.init-.index,.main-.index
-.init:		setup	Button,16,8,4
-		moveq	#0,d0
-		move.b	obRespawnNo(a0),d0
-		move.b	d0,$31(a0)
-.main:		moveq	#0,d6
-		; a present within reach?
-		lea	(v_lvlobjspace).w,a2
-		moveq	#96-1,d5
-.look:		cmpi.b	#OBJ_PushGift,obID(a2)
-		bne	.next
-		move.w	obX(a2),d0
-		sub.w	obX(a0),d0
-		addi.w	#12,d0
-		cmpi.w	#24,d0
-		bhi	.next
-		move.w	obY(a2),d0
-		sub.w	obY(a0),d0
-		addi.w	#56,d0
-		cmpi.w	#72,d0
-		bhi	.next
-		move.w	obX(a0),obX(a2)
-		move.w	obY(a0),d0
-		subi.w	#16,d0
-		move.w	d0,pg_rest(a2)
-		st	pg_locked(a2)
-		clr.w	obVelX(a2)
-		moveq	#1,d6
-		bra	.found
-.next:		lea	$40(a2),a2
-		dbf	d5,.look
-.found:		tst.b	d6
-		bne	.press
-		moveq	#14,d1
-		moveq	#6,d3
+.init:		setup	Button,24,10,4
+.main:		moveq	#14,d1
+		moveq	#2,d3				; as high as it is when it is down
 		bsr	XM_TopFlat
 		tst.b	obSolid(a0)
 		sne	d6
-.press:		moveq	#$3F,d0
+		move.w	(pg_place).w,d0			; the present counts even if it is not
+		sub.w	obX(a0),d0			; loaded at the moment
+		addi.w	#26,d0
+		cmpi.w	#52,d0
+		bhi	.held
+		st	d6
+.held:		moveq	#$3F,d0
 		and.b	obSubtype(a0),d0
 		lea	(xm_flags).w,a1
 		adda.w	d0,a1
@@ -317,30 +245,32 @@ Obj_Button:
 		move.b	#1,(a1)
 		move.w	#sfx_Switch,d0
 		jsr	(QueueSound2).l
-.down:		move.b	#1,obFrame(a0)
+.down:		move.b	#FR_Button_down,obFrame(a0)
 		display
-.up:		btst	#6,obSubtype(a0)
-		bne	.held
-		clr.b	(a1)
-.held:		move.b	(a1),obFrame(a0)
+.up:		clr.b	(a1)
+		clr.b	obFrame(a0)
 		display
 
 ; ---------------------------------------------------------------------------
-; Gate - candy-cane bars that rise when a flag is set.
-; subtype: bits 0-5 flag.  64 tall, 32 wide.
+; Gate - candy-cane bars, up for as long as a flag is set.  They rise with a
+; rumble and come down fast, but never on Sonic.
+; subtype: bits 0-5 flag.  96 tall, 32 wide.
 ; ---------------------------------------------------------------------------
+gt_up		equ $30				; how far up they are
+GT_OPEN		equ 80
+
 Obj_Gate:
 		dispatch .index
 .index:		dc.w	.init-.index,.main-.index
 .init:		setup	Gate,16,48,4
+		bsr	.flag
+		beq	.main
+		move.w	#GT_OPEN,gt_up(a0)		; open already when he came
 .main:		bsr	XM_Mark
-		moveq	#$3F,d0
-		and.b	obSubtype(a0),d0
-		lea	(xm_flags).w,a1
-		move.w	$30(a0),d1
-		tst.b	(a1,d0.w)
+		move.w	gt_up(a0),d1
+		bsr	.flag
 		beq	.close
-		cmpi.w	#80,d1
+		cmpi.w	#GT_OPEN,d1
 		bhs	.moved
 		tst.w	d1
 		bne	.opening
@@ -350,8 +280,18 @@ Obj_Gate:
 		bra	.moved
 .close:		tst.w	d1
 		beq	.moved
-		subq.w	#1,d1
-.moved:		move.w	d1,$30(a0)
+		lea	(v_player).w,a1
+		move.w	obX(a1),d0
+		sub.w	obX(a0),d0
+		addi.w	#26,d0
+		cmpi.w	#52,d0
+		bls	.moved				; he is under them
+		subq.w	#6,d1
+		bgt	.moved
+		moveq	#0,d1
+		move.w	#sfx_ChainStomp,d0
+		bsr	XM_PlaySfx
+.moved:		move.w	d1,gt_up(a0)
 		move.w	ob_homey(a0),d0
 		sub.w	d1,d0
 		move.w	d0,obY(a0)
@@ -359,6 +299,11 @@ Obj_Gate:
 		moveq	#40,d2
 		bsr	XM_Solid
 		display
+.flag:		moveq	#$3F,d0
+		and.b	obSubtype(a0),d0
+		lea	(xm_flags).w,a1
+		tst.b	(a1,d0.w)
+		rts
 
 ; ---------------------------------------------------------------------------
 ; SnowEgg - a snowman somebody built behind the last present.  He laughs when

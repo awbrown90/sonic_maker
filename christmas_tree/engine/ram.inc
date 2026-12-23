@@ -57,6 +57,7 @@ xv_camy:	ds.w 1
 xv_ringn:	ds.w 1
 xv_lampx:	ds.w 1
 xv_carry:	ds.w 1			; object that is carrying Sonic
+xv_behind:	ds.w 1			; nonzero: the ribbon has him behind the trunk
 xv_glow:	ds.w 1
 xv_dim:		ds.w 1			; darkness of the candle section
 xv_seed:	ds.l 1

@@ -32,6 +32,7 @@ class World:
         self.solid_b = None
         self.prio = np.zeros((H // 8, W // 8), bool)
         self.surfaces = []
+        self.slopes = []  # the surfaces of branches and ground, whose steepness is known
         self.objects = []
         self.rings = []
         self.angles = -np.ones((H // 16, W // 16), int)
@@ -39,6 +40,7 @@ class World:
         self.path_b = np.zeros((H, W), np.uint8)
         self.travels = {}  # art block -> places its object moves through
         self.zips, self.helices, self.boughs = [], [], []
+        self.bedded = []  # stretches of ground with something standing in the snow
         self.leaf = np.zeros((H, W), np.uint8)  # 1: a branch's needles, 2: pinned to its front
         self.ties = []
         self.track_length = 0
@@ -107,6 +109,7 @@ class World:
         if solid:
             self._solid_under(xs, tops, 34, 1)
             self.surfaces.append((x, tops + SINK_IN))
+            self.slopes.append((x, tops + SINK_IN))
         return xs, tops
 
     def ground(self, x, y, path, floor=H):
@@ -144,18 +147,60 @@ class World:
                 if x_ % 32 in (20, 21, 22):
                     self.fg[a + 7, x_] = SNOW[1]
         self.surfaces.append((x, tops + SINK_IN))
+        self.slopes.append((x, tops + SINK_IN))
+        self.earth = xs, tops.astype(int), self.fg[int(tops.min()) :].copy()
 
-    def gift(self, x, base, w, h, paper=toys.RED, ribbon=toys.GOLD, pattern="dots", solid=2, topped=True, **kw):
-        """A present standing on height *base*; its lid can be stood on."""
-        art, bow_h = toys.gift(w, h, paper, ribbon, pattern, topped=topped, **kw)
+    def bed(self, x0, x1, door=(0, 0)):
+        """Whatever has been painted on the ground from x0 to x1 stands in the snow,
+        not on it: the ground comes in front of its foot again, and a little snow
+        has drifted against it.  *door*: columns that stay clear."""
+        xs, tops, earth = self.earth
+        self.bedded.append((x0, x1))
+        for x in range(x0 - 9, x1 + 9):
+            if door[0] <= x < door[1]:
+                continue
+            line = tops[x - xs[0]]
+            near = min(x - x0, x1 - 1 - x)  # to its nearer corner; negative: outside
+            if near < 0:
+                drift = 4.4 * (1 + near / 9.5) ** 1.4
+            else:
+                drift = 1.6 + 2.8 * np.exp(-((near / 6) ** 2)) + 0.9 * np.sin(x * 0.52)
+            drift = max(int(round(drift)), 0)
+            self.fg[line:, x] = earth[line - tops.min() :, x]
+            self.fg[line - drift : line, x] = SNOW[2]
+            if drift:
+                self.fg[line - drift, x] = SNOW[1]
+
+    def low(self, x0, x1):
+        """The lowest point of the ground between x0 and x1: nothing that stands
+        there may end above it."""
+        xs, tops, _ = self.earth
+        return int(tops[x0 - xs[0] : x1 - xs[0]].max()) + SINK_IN
+
+    def shelf(self, x, near, half):
+        """Level the snow of a slope under a thing with a flat foot."""
+        base = self.top(x, near) - SINK_IN
+        for d in range(-half - 5, half + 5):
+            line = self.top(x + d, near) - SINK_IN
+            over = max(abs(d + 0.5) - half, 0)
+            edge = base + int(round(over**2 / 5))
+            if edge < line:
+                self.fg[edge:line, x + d] = SNOW[2]
+                self.fg[edge, x + d] = SNOW[1] if over else SNOW[2]
+
+    def gift(self, x, w, h, paper=toys.RED, ribbon=toys.GOLD, pattern="dots", topped=True):
+        """A present on the ground; its lid can be stood on."""
+        base = self.low(x, x + w)
+        art, bow_h = toys.gift(w, h, paper, ribbon, pattern, topped=topped)
         paste(self.fg, art, x, base - h - bow_h)
-        if solid:
-            self.solid[base - h + 1 : base + 4, x + 2 : x + w - 2] = solid
-            self.surfaces.append((x + 2, np.full(w - 4, base - h + 1)))
+        self.solid[base - h + 1 : base + 4, x + 2 : x + w - 2] = 2
+        self.surfaces.append((x + 2, np.full(w - 4, base - h + 1)))
+        self.bed(x + 4, x + w - 4)
 
-    def tunnel_gift(self, x, base, w, h, door=72, paper=toys.RED, ribbon=toys.GOLD, pattern="stars"):
+    def tunnel_gift(self, x, w, h, door=72, paper=toys.RED, ribbon=toys.GOLD, pattern="stars"):
         """A present big enough to run through."""
         art, bow_h = toys.gift(w, h, paper, ribbon, pattern, lid=16, bands=(0.5,))
+        base = self.low(x, x + w)
         top = base - h
         paste(self.fg, art, x, top - bow_h)
         # cut the front away: dark inside, a patterned back wall, side posts
@@ -170,13 +215,14 @@ class World:
         for i in range(b - a):
             inside[: 8 + arc[i], i] = paper[2]
             inside[6 + arc[i] : 8 + arc[i], i] = md
-        self.solid[top + 1 : top + 18, x + 2 : x + w - 2] = 2
+        self.solid[top + 1 : base - door, x + 2 : x + w - 2] = 2  # from the lid down to the door
         self.surfaces.append((x + 2, np.full(w - 4, top + 1)))
         # the side posts stand in front of Sonic
         for px in (x // 8 * 8, (x + w) // 8 * 8 - 16):
             post = toys.candy(16, door)
             paste(self.fg, post, px, base - door)
             self.prio[(base - door) // 8 : base // 8, px // 8 : px // 8 + 2] = True
+        self.bed(x, x + w, door=(x // 8 * 8 + 16, (x + w) // 8 * 8 - 16))
 
     # --- decoration ---------------------------------------------------------
     def art(self, art, x, y, solid=0, prio=False):
@@ -437,9 +483,12 @@ class World:
                     code[-3:] = np.where((x % 8) < 5, T | 4, T | 3)
                 self.fg[y : y + 13, x] = code
                 self.fg[y - 1, x] = self.fg[y + 13, x] = TINK
-        for y in range(int(y1) - 8, int(y0) + 8, 8):
-            h = half(y)
-            self.front(cx - h + 4, y, cx + h - 4, y + 8)
+        # the trunk hides him where the ribbon goes round the back, nowhere else
+        for k in range(1, passes, 2):
+            low = y0 - climb // 2 * k
+            for y in range(int(low) - climb // 2 - 8, int(low) + 8, 8):
+                h = half(y)
+                self.front(cx - h + 4, y, cx + h - 4, y + 8)
         self.put(KINDS["Helix"], start, y0 - 19, len(self.helices))
         self.helices.append((cx, y0 - 19, r, climb, passes, way))
         for k in range(0, passes, 2):  # rings along the front
@@ -470,6 +519,7 @@ class World:
             self.fg[y - 4 : y, x] = [TINK, T | 12, T | 13, TINK]
         for x in (x0 - 8, x1):
             self.art(toys.gift(24, 28, toys.RED, toys.WHITE, "none", lid=8, topped=False)[0], x - 8, y - 28)
+            self.bed(x - 4, x + 12, door=(x0, x1))
         train = KINDS["Train"]
         head = x0 + 74 * cars + 60
         self.track_length = x1 - 64 - head
@@ -481,6 +531,15 @@ class World:
             self.travels.setdefault("Wagon", []).append((x, y))
 
     def finish(self):
+        # the corner at the tip of a branch or at the foot of a present does not make
+        # the snow there any steeper: whoever lands on it stays where he is
+        for x0, tops in self.slopes:
+            for bx in range(x0 // 16, (x0 + len(tops) - 1) // 16 + 1):
+                part = tops[max(bx * 16 - x0, 0) : bx * 16 + 16 - x0]
+                rise = np.polyfit(np.arange(len(part)), part, 1)[0] if len(part) > 3 else 0
+                for by in {int(part.min()) // 16, int(part.max()) // 16}:
+                    if self.angles[by, bx] < 0:
+                        self.angles[by, bx] = int(round(np.arctan(rise) / np.pi * 64)) * 2 & 255
         self.solid_b = np.maximum(self.solid, self.path_b)
         self.solid = np.maximum(self.solid, self.path_a)
         return self

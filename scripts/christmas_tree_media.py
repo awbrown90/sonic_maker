@@ -108,10 +108,11 @@ def tree_map():
     from christmas_tree.build import art_sky, bench, overlay
 
     # a copy of the game without its background and falling snow, in which Sonic
-    # leaves the rings alone
+    # leaves the rings alone and is always too far away to wake anybody up
     symbols = overlay.own_symbols()
     changes = [(symbols["XM_BgMap"], bytes(art_sky.BG_H // 8 * 128))]
     changes += [(symbols[name], b"\x4E\x75") for name in ("XM_DrawSnow", "XM_CollectRings")]  # rts
+    changes += [(symbols["XM_Where"], b"\x30\x3C\x70\x00\x32\x00\x74\x00\x4E\x75")]  # d0, d1 = $7000, d2 = 0
     with tempfile.TemporaryDirectory() as folder:
         b = bench.Bench(Path(folder) / "plain.md", extra=changes)
 

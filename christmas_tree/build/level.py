@@ -56,6 +56,7 @@ def way_back(w, x, near, lamp_number):
     """A closed star box: opens once that lamppost has been passed and then
     sends Sonic back up to his last one."""
     on(w, "Spring", x, near, 16, 0x50 | (lamp_number & 7) << 1 | (lamp_number & 8) << 4)
+    w.shelf(x, near, 20)
 
 
 def bell(w, x, y):
@@ -150,6 +151,8 @@ def standing_cane(w, x, near, height, left=False, prio=False):
     a = toys.cane(height, 20, 12, left)
     y = w.top(x, near)
     w.art(a, x // 8 * 8, (y - height) // 8 * 8 + 8, prio=prio)
+    foot = x // 8 * 8 + (a.shape[1] - 13 if left else 1)
+    w.bed(foot, foot + 12)
 
 
 # --- the ground ---------------------------------------------------------------
@@ -160,27 +163,30 @@ def ground(w):
     standing_cane(w, 40, y, 104)
     standing_cane(w, 250, y, 80, left=True)
     w.stand(decor.house(), 1290, y, sink=0)
-    w.gift(352, y, 72, 40, toys.GREEN, toys.GOLD, "none")
-    w.gift(440, y, 88, 72, toys.RED, toys.GOLD, "stars", topped=False)
-    w.gift(544, y, 104, 112, toys.BLUE, toys.BLUE_RIBBON, "flakes")
+    w.bed(1222, 1358)
+    w.gift(352, 72, 40, toys.GREEN, toys.GOLD, "none")
+    w.gift(440, 88, 72, toys.RED, toys.GOLD, "stars", topped=False)
+    w.gift(544, 104, 112, toys.BLUE, toys.BLUE_RIBBON, "flakes")
     for k, (letter, colour) in enumerate((("C", "red"), ("A", "green"))):
-        w.art(decor.block(letter, colour), 672 + k * 48, w.top(696, y) - 46 - k * 2, 2)
+        x = 672 + k * 48
+        w.art(decor.block(letter, colour), x, w.low(x, x + 48) - 48, 2)
+    w.bed(672, 768)
     w.ring_row(320, y, 1)
     w.ring_arc(396, 5640, 88, 20, 4)
     w.ring_row(560, 5650, 4, 24, 40)
     w.glass(736, 5590, RINGS)
     # a present to run through, or over
     base = w.top(900, 5744)
-    w.tunnel_gift(848, base, 280, 128, 80, toys.RED, toys.GOLD, "stars")
+    w.tunnel_gift(848, 280, 128, 80, toys.RED, toys.GOLD, "stars")
     w.ring_row(900, base, 7, 26, 22)
     on(w, "Gingerman", 984, base, 19)
     monitor(w, 988, base - 128, SHIELD)
     w.ring_row(890, base - 128, 3, 24, 22)
     w.ring_row(1030, base - 128, 3, 24, 22)
-    # push the present onto the button and the gate goes up
-    w.tunnel_gift(1448, y, 136, 224, 96, toys.GREEN, toys.GOLD, "none")
-    on(w, "PushGift", 1250, y, 17)
-    on(w, "Button", 1392, y, 6, 1 | 64)
+    # the gate stays up for as long as the button is down: push the present on to it
+    w.tunnel_gift(1448, 136, 224, 96, toys.GREEN, toys.GOLD, "none")
+    on(w, "PushGift", 1250, y, 17, (1392 - 1250) // 2)
+    on(w, "Button", 1392, y, 2, 1)
     at(w, "Gate", 1464, y - 48, 1)
     w.ring_arc(1130, y - 60, 90, 24, 4)
     # all aboard
@@ -204,11 +210,11 @@ def ground(w):
         w.ring(3296, 5640 - k * 56)
     # behind the last present: somebody's sleigh
     s = w.top(3660, 5792)
-    w.gift(3400, w.top(3400, 5760), 56, 64, toys.BLUE, toys.BLUE_RIBBON, "stars", topped=False)
+    w.gift(3400, 56, 72, toys.BLUE, toys.BLUE_RIBBON, "stars", topped=False)
     w.stand(decor.sleigh(), 3640, s, 1)
     monitor(w, 3640, s - 40, ONE_UP)
-    w.gift(3760, s, 96, 88, toys.RED, toys.GOLD, "check")
-    w.gift(3856, w.top(3900, 5776), 72, 136, toys.GREEN, toys.GOLD, "none")
+    w.gift(3760, 96, 88, toys.RED, toys.GOLD, "check")
+    w.gift(3856, 72, 144, toys.GREEN, toys.GOLD, "none")
     monitor(w, 3808, s - 88, RINGS)
     w.ring_row(3470, s, 5)
     # and whoever climbs even that one finds what somebody built there
@@ -231,7 +237,7 @@ def tier1(w):
     w.ring(3044, 5105)
     w.ball(3150, 5096, 56, "gold", "zigzag")
     w.glass(3040, 5040, RINGS)
-    at(w, "LightBridge", 2688, 5179, 16)
+    at(w, "LightBridge", 2688, 5176, 16)
     for k in range(9):
         w.ring(2584 + 26 * k, 5142)
     way_back(w, 2520, n, 3)
@@ -298,6 +304,7 @@ def tier2(w):
     w.ball(2890, 4540, 64, "blue", "zigzag")
     monitor(w, 2890, 4550, RINGS)
     on(w, "Drum", 3150, 4730, 20)
+    w.shelf(3150, 4730, 30)
     for k in range(6):
         w.ring(3150, 4620 - k * 60)
     w.garland(888, 2120, n, 136)
@@ -381,16 +388,16 @@ def tier4(w):
 def tier5(w):
     """Left to right: run on the reel to light the bridge."""
     b = w.bough
-    b(1136, 3226, [(88, 2), (80, 1), (112, 0), (168, -2), (64, 0), (88, -2), (64, -1)], 76)
-    b(2112, 3168, [(192, 1), (192, 2), (160, 0), (128, 2), (88, -2)], 76)
+    b(1136, 3226, [(88, 2), (80, 1), (112, 0), (168, -2), (64, 0), (88, -2), (64, -2)], 76)
+    b(2112, 3172, [(192, 1), (192, 2), (160, 0), (128, 2), (88, -2)], 76)
     n = 3210
     lamp(w, 1300, 3258, 6)
     w.ring_row(1350, 3250, 4)
     way_back(w, 1480, 3250, 7)
     on(w, "Spool", 1610, 3210, 28, 0x80)
-    at(w, "LightBridge", 1956, 3190, 19 | 0x80)
+    at(w, "LightBridge", 1956, 3182, 19 | 0x80)
     for k in range(8):
-        w.ring(1844 + 32 * k, 3154)
+        w.ring(1844 + 32 * k, 3146)
     w.hang(decor.moon(), 1750, 3080, 26)
     monitor(w, 1750, 3110, RINGS)
     on(w, "Gingerman", 2290, 3190, 19)

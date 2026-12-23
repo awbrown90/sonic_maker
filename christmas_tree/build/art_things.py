@@ -386,11 +386,13 @@ def jack():
                 coil[yy, i + 1] = T | 6 if 3 < i < 8 else SHADE
                 coil[yy + 1, i + 1] = TINK
     lidup = Fig(16, 40).bar(4, 0, 12, 40, GOLD3).a
-    b.frame("rest", (bow, -bow.shape[1] // 2, -31), (lid, -20, -20), (box.a, -20, -16))
-    b.frame("up", (lidup, 14, -54), (head.a, -12, -84), (ruff.a, -12, -58), (coil, -8, -51), (coil, -8, -36), (coil, -8, -21), (box.a, -20, -16))
-    b.frame("half", (lidup, 14, -54), (head.a, -12, -66), (ruff.a, -12, -40), (coil, -8, -33), (coil, -8, -21), (box.a, -20, -16))
+    snow = snow_foot(24)[:6]
+    foot = (snow, -24, 12), (snow[:, ::-1], 0, 12)
+    b.frame("rest", *foot, (bow, -bow.shape[1] // 2, -31), (lid, -20, -20), (box.a, -20, -16))
+    b.frame("up", *foot, (lidup, 14, -54), (head.a, -12, -84), (ruff.a, -12, -58), (coil, -8, -51), (coil, -8, -36), (coil, -8, -21), (box.a, -20, -16))
+    b.frame("half", *foot, (lidup, 14, -54), (head.a, -12, -66), (ruff.a, -12, -40), (coil, -8, -33), (coil, -8, -21), (box.a, -20, -16))
     shut, _ = toys.gift(40, 36, toys.GREEN, toys.GOLD, "none", lid=9, topped=False)
-    b.frame("shut", (bow, -bow.shape[1] // 2, -31), (shut, -20, -20))
+    b.frame("shut", *foot, (bow, -bow.shape[1] // 2, -31), (shut, -20, -20))
     return b
 
 
@@ -449,6 +451,7 @@ def push_gift():
     art, up = toys.gift(40, 34, toys.BLUE, toys.WHITE_S, "stars", lid=9)
     gift = (art, -20, -15 - up)  # it stands a little way into the snow, like all the others
     b.frame("gift", (snow_foot(24), -24, 14), (snow_foot(24)[:, ::-1], 0, 14), gift)
+    b.frame("half", (snow_foot(24), -24, 14), gift)  # its right side is on the button's plate
     b.frame("set", gift)
     return b
 

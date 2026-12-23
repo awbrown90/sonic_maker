@@ -34,6 +34,31 @@ def mode(m):
     return m.u8(md.GAME_MODE) & 0x7F
 
 
+class Feet:
+    """Watches whether he walks on the snow and not in it."""
+
+    def __init__(self):
+        from christmas_tree.build import level
+
+        self.solid, self.frames, self.longest = level.build().solid, 0, (0,)
+
+    def depth(self, x, y):
+        n = 0
+        while n < 48 and self.solid[y - 1 - n, x]:
+            n += 1
+        return n
+
+    def look(self, m):
+        x, y, _, _, status, routine = m.sonic
+        inside = False
+        # on the ground, not on an object or a ride; the wreath is solid in its own way
+        if routine == 2 and not status & 10 and not m.u8(0xF7C8) and not (2950 < x < 3230 and y > 5480):
+            feet, wide = y + m.u8(md.PLAYER + 0x16), m.u8(md.PLAYER + 0x17)
+            inside = max(self.depth(x - wide, feet), self.depth(x + wide, feet)) >= 6
+        self.frames = self.frames + 1 if inside else 0
+        self.longest = max(self.longest, (self.frames, x, y))
+
+
 # --- the overlay ------------------------------------------------------------------
 def test_overlay_contains_nothing_of_the_cartridge():
     stock, size = rom.find_rom(), 48  # shorter ones are everyday 68000 idioms
@@ -60,7 +85,7 @@ def test_patched_image_is_sound():
 def complete_run():
     from play_christmas_tree import replay
 
-    m = md.Machine(rom.build())
+    m, feet = md.Machine(rom.build()), Feet()
     out = dict(top=9999, rings=0, scenes=[], slow=0)
     for held in replay():
         before = m.u16(0xFE04)
@@ -72,8 +97,9 @@ def complete_run():
             out["slow"] += m.u16(0xFE04) == before
             out["top"] = min(out["top"], m.sonic[1])
             out["rings"] = max(out["rings"], m.u16(md.RINGS))
+            feet.look(m)
         assert not m.u8(CRASHED)
-    return out
+    return out | dict(sunk=feet.longest)
 
 
 def test_complete_run_on_the_controller():
@@ -82,6 +108,7 @@ def test_complete_run_on_the_controller():
     assert out["top"] < 340  # he stood at the star
     assert out["rings"] > 200
     assert out["slow"] <= 2
+    assert out["sunk"][0] <= 2, out["sunk"]
 
 
 def mishaps():
@@ -242,6 +269,149 @@ def test_whoever_runs_into_the_loop_gets_round(way):
         assert end > 150 and top < 5600, (start, let_go, end, top)
 
 
+def puzzle():
+    """The heavy present, the button and the gate."""
+    from christmas_tree.build import bench, pilot
+
+    b, out = bench.Bench(), {}
+    flag = b.sym["xm_flags"] + 1 & 0xFFFF
+
+    def start(x):
+        b.load(b.home)
+        b.poke16(md.RINGS, 30)
+        b.warp(x, 5730, 30)
+        p = pilot.Pilot(b)
+        return p, p.near("PushGift", 1250), p.near("Gate", 1464, None, 900)
+
+    p, present, _ = start(1100)  # as fast as he gets there, then hands off
+    p.wait(lambda: abs(p.x - present.x) < 29, 200, ("RIGHT",))
+    p.rest(60)
+    out["run into"] = present.x
+    p, present, _ = start(1200)
+    p.goto(1222)
+    for _ in range(10):
+        p.press("RIGHT", n=8)
+        p.rest(10)
+    out["tapped"] = present.x
+    p, present, gate = start(1200)
+    places = []
+    while len(places) < 260:
+        p.press("RIGHT")
+        places.append(present.x)
+    out["pushed"] = sorted({b - a for a, b in zip(places, places[1:])}), places[-1]
+    out["held by the present"] = b.u8(flag), gate.y
+    b.warp(2400, 5700, 60)
+    b.warp(1660, 5700, 60)
+    p = pilot.Pilot(b)
+    p.wait(lambda: p.x < 1425, 400, ("LEFT",))
+    p.press("LEFT", n=60)
+    out["after a trip"] = p.near("PushGift", 1392).x, b.u8(flag), p.near("Gate", 1464).y
+
+    out["alone"] = []  # stand on the button until the gate is up, then dash for it
+    for x in (1380, 1392, 1404):
+        for keys in ((("RIGHT",), 60),), ((("RIGHT", "B"), 30), (("RIGHT",), 50)), ((("RIGHT",), 40), (("DOWN",), 40)):
+            p, _, gate = start(x)
+            p.rest(30)
+            up = gate.y
+            for held, n in keys:
+                p.press(*held, n=n)
+            p.rest(20)
+            out["alone"].append((up, gate.y, round(p.x), b.sonic[5]))
+    return out
+
+
+@needs_build
+def test_only_the_present_keeps_the_gate_open():
+    out = apart(puzzle)
+    assert out["run into"] == out["tapped"] == 1250
+    assert out["pushed"] == ([0, 1], 1392)  # pixel by pixel as far as the button
+    assert out["held by the present"] == (1, 5762 - 48 - 80)
+    assert out["after a trip"] == (1392, 1, 5762 - 48 - 80)
+    for up, down, x, routine in out["alone"]:
+        assert (up, down, routine) == (5762 - 48 - 80, 5762 - 48, 2) and x < 1448
+
+
+def blue(b):
+    """How much of Sonic can be seen."""
+    import numpy as np
+
+    x, y = b.sonic[0] - b.u16(md.CAMERA_X), b.sonic[1] - b.u16(md.CAMERA_Y)
+    box = np.asarray(b.screen)[max(y - 18, 0) : y + 18, max(x - 12, 0) : x + 12].astype(int)
+    return int((box[..., 2] - box[..., :2].max(-1) > 90).sum())
+
+
+def round_the_trunk():
+    from christmas_tree.build import bench
+
+    b, out = bench.Bench(), dict(past=[], front=[], behind=[], top=[])
+    b.poke16(md.RINGS, 30)
+    b.warp(1925, 4110, 20)
+    while b.sonic[0] < 2170:  # along the branch at its foot, the way that does not lead up
+        b.step(("RIGHT",))
+        out["past"].append(blue(b))
+    b.load(b.home)
+    b.poke16(md.RINGS, 30)
+    b.warp(2255, 4120, 20)
+    for _ in range(500):
+        b.step(("LEFT",))
+        if b.u8(0xF7C8) and abs(b.sonic[0] - 2048) < 90:  # well in front of the trunk, or behind it
+            out["behind" if b.u8(b.sym["xv_behind"]) else "front"].append(blue(b))
+    for x in range(1930, 2170, 20):
+        b.load(b.home)
+        b.warp(x, 3590, 40)
+        out["top"].append(blue(b))
+    return out
+
+
+@needs_build
+def test_the_trunk_hides_him_only_on_his_way_round_the_back():
+    out = apart(round_the_trunk)
+    assert min(len(v) for v in out.values()) >= 10
+    assert min(out["past"]) > 60 and min(out["front"]) > 60 and min(out["top"]) > 60, out
+    assert max(out["behind"][2:-2]) == 0, out["behind"]
+
+
+def slide():
+    """Down the garland on the candy cane: his pose in every frame."""
+    from christmas_tree.build import bench, pilot
+
+    b = bench.Bench()
+    b.poke16(md.RINGS, 30)
+    b.warp(1960, 4640, 20)
+    p = pilot.Pilot(b)
+    hook = p.near("Hook", 2104, None, 500)
+
+    def grab(hold):
+        p.goto(2070)
+        p.jump(hook.x, 4600, hold=hold, until=lambda: p.held)
+
+    p.attempt([lambda hold=hold: grab(hold) for hold in (24, 16, 10)], lambda: p.held, "on to the hook")
+    poses = []
+    while p.held:
+        p.press()
+        poses.append(b.u8(md.PLAYER + 0x1A))
+    return poses
+
+
+@needs_build
+def test_he_hangs_on_all_the_way_down_the_slide():
+    poses = apart(slide)
+    assert len(poses) > 80 and len(set(poses[:-1])) == 1, poses
+
+
+@needs_build
+def test_presents_stand_in_the_snow():
+    from christmas_tree.build import level
+
+    w = level.build()
+    xs, tops, _ = w.earth
+    assert len(w.bedded) >= 10
+    for x0, x1 in w.bedded:
+        for x in range(x0, x1):
+            line = tops[x - xs[0]]
+            assert w.fg[line - 6 : line, x].all(), f"a gap under what stands at x = {x}"
+
+
 def landings():
     """Come down on every bauble at different speeds without pressing anything."""
     from christmas_tree.build import bench, level, pilot
@@ -307,7 +477,7 @@ def random_play(seed, frames):
     """Any buttons at all, from every lamppost."""
     from christmas_tree.build import bench
 
-    rnd, b = random.Random(seed), bench.Bench()
+    rnd, b, feet = random.Random(seed), bench.Bench(), Feet()
     lamps = [[160, 5738]] + json.loads((rom.OVERLAY.parent / "lamps.json").read_text())["lamps"]
     count = 0
     while count < frames:
@@ -325,12 +495,14 @@ def random_play(seed, frames):
             held = rnd.choice(((way,), (way,), (way, "B"), (way, "B"), ("B",), ("DOWN",), ()))
             for _ in range(rnd.randint(4, 50)):
                 b.step(held)
+                feet.look(b)
                 count += 1
             x, y, _, _, _, routine = b.sonic
             assert not b.u8(CRASHED), (seed, count)
             if routine >= 6 or mode(b) != 0x0C:
                 break  # lost a life, or reached the star
             assert 0 <= x < 4096 and -200 < y < 6144, (seed, count, x, y)
+            assert feet.longest[0] <= 6, (seed, count, feet.longest)  # as long as he may take to climb out
     return count
 
 

@@ -61,7 +61,7 @@ The way up zigzags from one side of the tree to the other. A lamppost waits at t
 
 | Tier | Way | What to expect |
 | --- | --- | --- |
-| Ground | Right | Climb over the presents or run through the big red one. **Shove the blue present onto the red button** to raise the candy-cane bars. The train leaves as soon as you hop on. Run round the wreath, then jump on the jack-in-the-box. |
+| Ground | Right | Climb over the presents or run through the big red one. The candy-cane bars stay up only while something holds the red button down, so **lean into the blue present** until it sits on the button. The train leaves as soon as you hop on. Run round the wreath, then jump on the jack-in-the-box. |
 | 1 | Left | A bridge of fairy lights, nutcrackers, and two swinging baubles over a gap. The springy twig at the end throws you up. |
 | 2 | Right | **Run into the silver bauble** until it swings hard enough to smash the gingerbread wall. Jump at the candy-cane hook to ride down the golden garland. Every bounce on the drum in a row goes higher. |
 | 3 | Left | Star baubles knock you about. Cross the gap on the sliding bauble and run up the ribbon around the trunk. |
@@ -98,13 +98,13 @@ python3 play_christmas_tree.py --demo      # watch the complete run
 
 `--scale 1` to `6` sets the window size and `--mute` starts without sound.
 
-The run in the video and the demo is a recording of button presses from an automated player that knows the route: 2:53 on the clock, 219 rings and no hits. Expect a first climb to take a good deal longer.
+The demo is a recording of button presses from an automated player that knows the route: 2:57 on the clock, 219 rings and no hits. Expect a first climb to take a good deal longer.
 
 ## How it works
 
 `christmas_tree/data/overlay.bin` holds the new 68000 code, artwork, maps and music. At launch it is laid over your own copy of the cartridge, and the result is kept in `~/.cache/christmas_tree/`. The repository contains no cartridge data. The few instrument settings the music borrows are read from your copy.
 
-The world is 4096 × 6144 pixels, three times as tall as the original level format allows, so the act brings its own scenery streaming, collision lookup, object loader and ring handling. Sonic's movement is the original code, with two helping hands. Ornaments and other small platforms hold him for a moment when he lands, and he drifts to the middle if you let go of the direction. The foot of the wreath gives slow runners enough speed to get round.
+The world is 4096 × 6144 pixels, three times as tall as the original level format allows, so the act brings its own scenery streaming, collision lookup, object loader and ring handling. Sonic's movement is the original code, with three helping hands. Ornaments and other small platforms hold him for a moment when he lands, and he drifts to the middle if you let go of the direction. The foot of the wreath gives slow runners enough speed to get round. And however fast he falls, he lands on the snow and not in it.
 
 The music is arranged for the console's own sound chips from traditional carols: *Deck the Halls*, *Jingle Bells*, *God Rest Ye Merry, Gentlemen* and *O Christmas Tree* during the climb, and *We Wish You a Merry Christmas* at the end.
 
@@ -123,4 +123,4 @@ Building also needs Pillow, SciPy and a checkout of [s1disasm](https://github.co
 
 The automated player follows `build/route.py`. If you move platforms, adjust the route as well, since the demo, the tests and the video depend on it.
 
-Whatever hangs has to hang from something. `hung`, `hang` and `glass` in `build/world.py` look for the branch above and run the thread up to it, and the build stops if there is none.
+Whatever hangs has to hang from something. `hung`, `hang` and `glass` in `build/world.py` look for the branch above and run the thread up to it, and the build stops if there is none. Whatever stands has to stand in the snow: `bed` draws the snow in front of its foot on the ground, and `shelf` levels a branch under it.
