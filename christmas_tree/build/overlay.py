@@ -49,6 +49,15 @@ def hooks(stock, own):
         # bottom, which here can be thousands of pixels away.
         (s["Sonic_HandleDeath"] + 2, struct.pack(">H", s["v_screenposy"] & 0xFFFF)),
     ]
+    # Landing: not from deep inside a branch, and never stuck in its snow.
+    for at, call, old in (
+        ("Sonic_FloorLeft.noceiling", "XM_FindLandingAside", "4a68 0012 6b26 6100"),
+        ("Sonic_FloorRight.noceiling", "XM_FindLandingAside", "4a68 0012 6b26 6100"),
+        ("Sonic_FloorDown.norightgraze", "XM_FindLanding", "6100"),
+    ):
+        skip = len(bytes.fromhex(old)) - 2
+        edits.append((s[at] + skip, b"\x4e\xb9" + struct.pack(">I", o[call]) + b"\x4e\x71" * (skip == 0)))
+    edits.append((s["Sonic_BelowFloor"], jump(o["XM_BelowFloor"])))
     # Sonic stays on the screen at the right end of the world.
     edits.append((s["Sonic_LevelBound.screenlocked"] - 2, b"\0\0"))
     # The clock stops at 9:59 instead of ending the climb.

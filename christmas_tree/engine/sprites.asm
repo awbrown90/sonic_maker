@@ -87,6 +87,7 @@ XM_BuildSprites:
 		cmpi.w	#8,d7
 		blo	.layer
 		bsr	XM_DrawSnow
+		bsr	XM_InFront
 		move.b	d5,(v_spritecount).w
 		cmpi.b	#80,d5
 		beq	.full
@@ -94,6 +95,42 @@ XM_BuildSprites:
 		rts
 .full:		clr.b	-5(a2)
 		rts
+
+; Around the ribbon the trunk is drawn in front of everything, so that it can
+; hide Sonic on his way round the back.  At any other time all sprites there go
+; in front of it.  a2 = end of the sprite list, d5 = sprites in it.
+XM_InFront:
+		tst.b	(xv_behind).w
+		bne	.no
+		tst.b	d5
+		beq	.no
+		lea	(XM_Helices).l,a1
+		move.w	(a1),d0				; the ribbon's axis on the screen?
+		sub.w	(v_screenposx).w,d0
+		add.w	4(a1),d0
+		move.w	4(a1),d1
+		add.w	d1,d1
+		addi.w	#320,d1
+		cmp.w	d1,d0
+		bhi	.no
+		move.w	6(a1),d1			; from its foot up to its top
+		mulu.w	8(a1),d1
+		lsr.w	#1,d1
+		move.w	2(a1),d0
+		addi.w	#64,d0
+		sub.w	(v_screenposy).w,d0
+		bmi	.no
+		addi.w	#224+128,d1
+		cmp.w	d1,d0
+		bhi	.no
+		moveq	#0,d0
+		move.b	d5,d0
+		subq.w	#1,d0
+		movea.l	a2,a1
+.each:		subq.l	#8,a1
+		ori.w	#PRI,4(a1)
+		dbf	d0,.each
+.no:		rts
 
 ; Draw a stock-format mapping: a1 = pieces, d1 = count - 1, d2/d3 = position
 ; (+128), d4 = render flags, obGfx(a0) = base tile.

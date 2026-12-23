@@ -21,10 +21,10 @@ def shove(p):
     if man.here:
         p.jump(man.x, man.y - 10, hold=8)
     p.run(1200)
-    gate = p.near("Gate", 1464)
-    p.wait(lambda: p.b.u8(p.b.sym["xm_flags"] + 1 & 0xFFFF) != 0, 500, (R,))
-    p.goto(1330)
-    p.jump(1392, 5748)
+    gate, present = p.near("Gate", 1464), p.near("PushGift", 1250)
+    p.wait(lambda: present.x == 1392, 500, (R,))
+    p.goto(1340)
+    p.jump(1392, 5729)
     p.wait(lambda: gate.y < 5760 - 48 - 60, 200)
     p.run(1600)
 

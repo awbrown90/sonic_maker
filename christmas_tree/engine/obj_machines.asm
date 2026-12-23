@@ -402,7 +402,7 @@ Obj_Seesaw:
 		tst.b	obSolid(a0)
 		beq	.show
 		move.w	sw_ballv(a0),d0
-		subi.w	#$380,d0
+		subi.w	#$680,d0			; high enough to clear the branch above
 		cmpi.w	#-$1000,d0
 		bge	.speed
 		move.w	#-$1000,d0

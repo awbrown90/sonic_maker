@@ -46,6 +46,8 @@ Obj_Hook:
 		move.w	obY(a0),d0
 		addi.w	#49,d0
 		move.w	d0,obY(a1)
+		move.b	#id_Spring,obAnim(a1)		; hanging on, all the way: by itself this
+		move.b	#8,obTimeFrame(a1)		; pose would turn into running after a while
 		move.w	#1,(xv_carry).w
 		moveq	#15,d0
 		and.w	(v_framecount).w,d0
@@ -209,11 +211,9 @@ Obj_Helix:
 		add.w	2(a2),d0
 		move.w	d0,obY(a1)
 		move.w	d0,obY(a0)			; stay close, or it would be unloaded
-		andi.w	#$7FFF,obGfx(a1)
 		tst.w	d1
-		bmi	.behind
-		ori.w	#$8000,obGfx(a1)
-.behind:	move.w	#$A00,obInertia(a1)
+		smi	(xv_behind).w
+		move.w	#$A00,obInertia(a1)
 		move.b	#id_Run,obAnim(a1)
 		move.w	#1,(xv_carry).w
 		moveq	#7,d0
@@ -230,8 +230,8 @@ Obj_Helix:
 		and.b	(v_jpadpress1).w,d0
 		beq	.no
 		lea	(v_player).w,a1
-		tst.w	obGfx(a1)			; only from the front
-		bpl	.no
+		tst.b	(xv_behind).w			; only from the front
+		bne	.no
 		moveq	#0,d1
 		move.b	(v_jpadhold1).w,d0
 		btst	#bitL,d0
@@ -254,8 +254,7 @@ Obj_Helix:
 		move.w	d1,obVelX(a1)
 		move.w	d1,obInertia(a1)
 		bset	#1,obStatus(a1)
-.off:		lea	(v_player).w,a1
-		andi.w	#$7FFF,obGfx(a1)
+.off:		clr.b	(xv_behind).w
 		clr.b	(f_playerctrl).w
 		move.b	#2,obRoutine(a0)
 		move.w	#40,hx_wait(a0)
